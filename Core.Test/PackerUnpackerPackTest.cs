@@ -2,8 +2,171 @@
 
 public class PackerUnpackerPackTest
 {
-    [Fact]
-    public void Test1()
+    private readonly Package _beer;
+    private readonly Package _bottle;
+    private readonly Package _crate;
+    private readonly Package _bottleOfBeer;
+    private readonly Package _crateOfBottles;
+    private readonly Package _crateOfBeers;
+    private readonly IPackerUnpacker _unpacker;
+
+    public PackerUnpackerPackTest()
     {
+        _beer = new Package("beer", 1, false, true);
+        _bottle = new Package("bottle", 1, true, true);
+        _crate = new Package("crate", 1, true, false);
+        _bottleOfBeer = new Package("bottle-of-beer", 1, false, true, _bottle, _beer);
+        _crateOfBottles = new Package("crate-of-bottles", 24, false, false, _crate, _bottle);
+        _crateOfBeers = new Package("crate-of-beers", 24, false, false, _crate, _bottleOfBeer);
+        _unpacker = new PackerUnpacker();
+    }
+    
+    private static Dictionary<string, int> ByName(List<(Package package, int count)> items) =>
+        items.Where(x => x.count > 0).ToDictionary(x => x.package.Name, x => x.count);
+
+    // ---------- Basics ----------
+    [Fact]
+    public void WhenEmptyInput_ResultShouldBeEmpty()
+    {
+        var packed = _unpacker.Pack([], [_crateOfBottles]);
+
+        Assert.Empty(packed);
+    }
+    
+    [Fact]
+    public void WhenEmptyCatalog_ResultShouldBeTheUnpackedInput()
+    {
+        var packed = _unpacker.Pack([(_bottle, 24), (_crate, 1)], []);
+
+        Assert.Equal(new Dictionary<string, int> { ["bottle"] = 24, ["crate"] = 1 }, ByName(packed));
+    }
+    
+    [Fact]
+    public void WhenExactlyEnoughParts_ShouldFormOneComposite()
+    {
+        var packed = _unpacker.Pack([(_bottle, 24), (_crate, 1)], [_crateOfBottles]);
+
+        Assert.Equal(new Dictionary<string, int> { ["crate-of-bottles"] = 1 }, ByName(packed));
+    }
+    
+    [Fact]
+    public void WhenInputIsAlreadyPacked_ShouldStayPacked()
+    {
+        var packed = _unpacker.Pack([(_crateOfBottles, 2)], [_crateOfBottles]);
+
+        Assert.Equal(new Dictionary<string, int> { ["crate-of-bottles"] = 2 }, ByName(packed));
+    }
+    
+    // ---------- Limits and leftovers ----------
+
+    [Fact]
+    public void WhenNotEnoughContent_ShouldNotPack()
+    {
+        var packed = _unpacker.Pack([(_bottle, 23), (_crate, 1)], [_crateOfBottles]);
+
+        Assert.Equal(new Dictionary<string, int> { ["bottle"] = 23, ["crate"] = 1 }, ByName(packed));
+    }
+    
+    [Fact]
+    public void WhenNoContainers_ShouldNotPack()
+    {
+        var packed = _unpacker.Pack([(_bottle, 48)], [_crateOfBottles]);
+
+        Assert.Equal(new Dictionary<string, int> { ["bottle"] = 48 }, ByName(packed));
+    }
+    
+    [Fact]
+    public void WhenContentHasRemainder_RemainderShouldStayLoose()
+    {
+        var packed = _unpacker.Pack([(_bottle, 50), (_crate, 2)], [_crateOfBottles]);
+
+        Assert.Equal(new Dictionary<string, int>
+        {
+            ["crate-of-bottles"] = 2,
+            ["bottle"] = 2
+        }, ByName(packed));
+    }
+
+    [Fact]
+    public void WhenLimitedByContainers_ExtraContentShouldStayLoose()
+    {
+        var packed = _unpacker.Pack([(_bottle, 48), (_crate, 1)], [_crateOfBottles]);
+
+        Assert.Equal(new Dictionary<string, int>
+        {
+            ["crate-of-bottles"] = 1,
+            ["bottle"] = 24
+        }, ByName(packed));
+    }
+    
+    [Fact]
+    public void WhenLimitedByContent_ExtraContainersShouldStayLoose()
+    {
+        var packed = _unpacker.Pack([(_bottle, 30), (_crate, 5)], [_crateOfBottles]);
+
+        Assert.Equal(new Dictionary<string, int>
+        {
+            ["crate-of-bottles"] = 1,
+            ["bottle"] = 6,
+            ["crate"] = 4
+        }, ByName(packed));
+    }
+    
+    [Fact]
+    public void WhenNothingPackable_ShouldNotReturnZeroCountRows()
+    {
+        var packed = _unpacker.Pack([(_bottle, 5), (_crate, 1)], [_crateOfBottles]);
+
+        Assert.DoesNotContain(packed, x => x.count <= 0);
+        Assert.DoesNotContain(packed, x => x.package.Name == "crate-of-bottles");
+    }
+    
+    // ---------- Nested composites ----------
+
+    [Fact]
+    public void WhenNestedComposite_ShouldPackInnerFirstThenOuter()
+    {
+        var packed = _unpacker.Pack(
+            [(_beer, 24), (_bottle, 24), (_crate, 1)],
+            [_bottleOfBeer, _crateOfBeers]);
+
+        Assert.Equal(new Dictionary<string, int> { ["crate-of-beers"] = 1 }, ByName(packed));
+    }
+    
+    [Fact]
+    public void WhenNestedButNoOuterContainer_ShouldOnlyPackInner()
+    {
+        var packed = _unpacker.Pack(
+            [(_beer, 24), (_bottle, 24)],
+            [_bottleOfBeer, _crateOfBeers]);
+
+        Assert.Equal(new Dictionary<string, int> { ["bottle-of-beer"] = 24 }, ByName(packed));
+    }
+    
+    [Fact]
+    public void WhenCatalogHasOuterButNotInner_ShouldNotPackAnything()
+    {
+        var packed = _unpacker.Pack(
+            [(_beer, 24), (_bottle, 24), (_crate, 1)],
+            [_crateOfBeers]);
+
+        Assert.Equal(new Dictionary<string, int>
+        {
+            ["crate-of-beers"] = 1
+        }, ByName(packed));
+    }
+    
+    [Fact]
+    public void WhenCompositesCompeteForSameParts_LargerSizeWins()
+    {
+        var packed = _unpacker.Pack(
+            [(_beer, 24), (_bottle, 24), (_crate, 1)],
+            [_bottleOfBeer, _crateOfBottles]);
+
+        Assert.Equal(new Dictionary<string, int>
+        {
+            ["bottle-of-beer"] = 24,
+            ["crate"] = 1
+        }, ByName(packed));
     }
 }

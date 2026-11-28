@@ -14,6 +14,7 @@ public class PackerUnpacker : IPackerUnpacker
         
         var ordered = catalog
             .OrderBy(Depth)
+            .ThenBy(x => x.Size)
             .ToList();
         
         foreach (var package in ordered)
@@ -47,7 +48,7 @@ public class PackerUnpacker : IPackerUnpacker
         var packageIndex = unpacked.FindIndex(p => p.package.Name == package.Name);
         if (packageIndex >= 0)
             unpacked[packageIndex] = (unpacked[packageIndex].package, unpacked[packageIndex].count + packableContainerCount);
-        else
+        else if (packableContainerCount > 0)
         {
             unpacked.Add((package, packableContainerCount));
         }
