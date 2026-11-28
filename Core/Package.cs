@@ -1,4 +1,4 @@
-﻿namespace Core;
+﻿namespace                         Core;
 
 public class Package
 {
@@ -23,6 +23,9 @@ public class Package
         
         if (Container?.CanContain == false)
             throw new Exception("Container package cannot contain other packages.");
+        
+        if (Container?.Content != null)
+            throw new Exception("Container should be a base package.");
         
         if (content != null && container == null)
             throw new Exception("Container should be defined");
