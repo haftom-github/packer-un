@@ -1,4 +1,4 @@
-﻿namespace                         Core;
+﻿namespace Core;
 
 public class Package
 {
@@ -8,8 +8,16 @@ public class Package
     public int Size { get; private set; }
     public bool CanContain { get; private set; }
     public bool CanBeContained { get; private set; }
+    public bool IsComposite => Content != null;
+    public bool HasContainer => Container != null;
 
-    public Package(string name, int size, bool canContain, bool canBeContained, Package? container = null, Package? content = null)
+    public Package(
+        string name, 
+        int size, 
+        bool canContain, 
+        bool canBeContained, 
+        Package? container = null, 
+        Package? content = null)
     {
         Container = container;
         Content = content;
@@ -26,9 +34,6 @@ public class Package
         
         if (Container?.Content != null)
             throw new Exception("Container should be a base package.");
-        
-        if (content != null && container == null)
-            throw new Exception("Container should be defined");
         
         if (container != null && content == null)
             throw new Exception("Content should be defined");

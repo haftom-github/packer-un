@@ -13,16 +13,16 @@ public class PackerUnpacker : IPackerUnpacker
         var unpacked = Unpack(packages);
         
         var ordered = catalog
+            .Where(p => p.IsComposite)
+            .DistinctBy(p => p.Name)
             .OrderBy(Depth)
             .ThenBy(x => x.Size)
             .ToList();
         
         foreach (var package in ordered)
-        {
              Pack(unpacked, package);
-        }
 
-        return unpacked; 
+        return unpacked.Where(x => x.count > 0).ToList();
     }
 
     private static void Pack(List<(Package package, int count)> unpacked, Package package)
@@ -34,11 +34,15 @@ public class PackerUnpacker : IPackerUnpacker
 
         var contentIndex = unpacked.FindIndex(p => p.package.Name == package.Content.Name);
         var availableContentCount = contentIndex >= 0 ? unpacked[contentIndex].count : 0;
-        var containerIndex = unpacked.FindIndex(p => p.package.Name == package.Container!.Name);
-        var availableContainerCount = containerIndex >= 0 ? unpacked[containerIndex].count : 0;
+        var containerIndex = !package.HasContainer
+            ?-1 
+            :unpacked.FindIndex(p => p.package.Name == package.Container!.Name);
         
-        var packableContentCount = Math.Min(availableContainerCount * package.Size, availableContentCount - availableContentCount % package.Size);
-        var packableContainerCount = packableContentCount / package.Size;
+        var availableContainerCount = containerIndex >= 0 ? unpacked[containerIndex].count : !package.HasContainer ? availableContentCount : 0;
+        
+        var packableContainerCount = Math.Min(availableContainerCount, availableContentCount / package.Size);
+        var packableContentCount = checked(packableContainerCount * package.Size);
+        
         if (contentIndex >= 0)
             unpacked[contentIndex] = (unpacked[contentIndex].package, unpacked[contentIndex].count - packableContentCount);
 
@@ -82,13 +86,13 @@ public class PackerUnpacker : IPackerUnpacker
 
     private static List<(Package package, int count)> Unpack(Package package, int count)
     {
-        if (package.Content == null)
+        if (!package.IsComposite)
             return [(package, count)];
 
-        return
-        [
-            ..Unpack(package.Content, count * package.Size),
-            ..Unpack(package.Container!, count)
-        ];
+        var content = Unpack(package.Content!, checked(count * package.Size));
+
+        return package.HasContainer
+            ? [..content, (package.Container!, count)]
+            : content;
     }
 }
