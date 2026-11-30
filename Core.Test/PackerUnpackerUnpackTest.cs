@@ -8,6 +8,12 @@ public class PackerUnpackerUnpackTest
     private readonly Package _bottleOfBeer;
     private readonly Package _crateOfBottles;
     private readonly Package _crateOfBeers;
+    
+    private readonly Package _wine;
+    private readonly Package _fourPackOfWine;      // bundle of a base package
+    private readonly Package _sixPackOfBeer;       // bundle of a composite
+    private readonly Package _crateOfSixPacks;     // composite whose content is a bundle
+
     private readonly IPackerUnpacker _unpacker;
 
     public PackerUnpackerUnpackTest()
@@ -19,6 +25,12 @@ public class PackerUnpackerUnpackTest
         _crateOfBottles = new Package("crate-of-bottles", 24, false, false, _crate, _bottle);
         _crateOfBeers = new Package("crate-of-beers", 24, false, false, _crate, _bottleOfBeer);
         _unpacker = new PackerUnpacker();
+        
+        // in the constructor, after the existing packages:
+        _wine = new Package("wine", 1, false, true);
+        _fourPackOfWine = new Package("four-pack-of-wine", 4, false, false, content: _wine);
+        _sixPackOfBeer = new Package("six-pack-of-beer", 6, false, true, content: _bottleOfBeer);
+        _crateOfSixPacks = new Package("crate-of-six-packs", 4, false, false, _crate, _sixPackOfBeer);
     }
     
     private static Dictionary<string, int> ByName(List<(Package package, int count)> items) =>
@@ -118,5 +130,46 @@ public class PackerUnpackerUnpackTest
         var unpacked = _unpacker.Unpack([(_crateOfBeers, 1), (_crateOfBottles, 1), (_bottle, 1)]);
 
         Assert.Equal(unpacked.Count, unpacked.Select(x => x.package.Name).Distinct().Count());
+    }
+    
+    [Fact]
+    public void WhenBundle_ShouldReturnContentOnly()
+    {
+        var unpacked = _unpacker.Unpack([(_fourPackOfWine, 2)]);
+
+        Assert.Equal(new Dictionary<string, int> { ["wine"] = 8 }, ByName(unpacked));
+    }
+
+    [Fact]
+    public void WhenBundleAndBasePackageShareContent_CountsShouldBeMerged()
+    {
+        var unpacked = _unpacker.Unpack([(_fourPackOfWine, 1), (_wine, 3)]);
+
+        Assert.Equal(new Dictionary<string, int> { ["wine"] = 7 }, ByName(unpacked));
+    }
+
+    [Fact]
+    public void WhenBundleOfComposite_ShouldUnpackAllLevels()
+    {
+        var unpacked = _unpacker.Unpack([(_sixPackOfBeer, 2)]);
+
+        Assert.Equal(new Dictionary<string, int>
+        {
+            ["beer"] = 12,
+            ["bottle"] = 12
+        }, ByName(unpacked));
+    }
+
+    [Fact]
+    public void WhenCompositeContainsBundle_ShouldUnpackAllLevels()
+    {
+        var unpacked = _unpacker.Unpack([(_crateOfSixPacks, 1)]);
+
+        Assert.Equal(new Dictionary<string, int>
+        {
+            ["beer"] = 24,
+            ["bottle"] = 24,
+            ["crate"] = 1
+        }, ByName(unpacked));
     }
 }

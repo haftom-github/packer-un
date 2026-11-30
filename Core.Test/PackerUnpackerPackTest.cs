@@ -8,6 +8,12 @@ public class PackerUnpackerPackTest
     private readonly Package _bottleOfBeer;
     private readonly Package _crateOfBottles;
     private readonly Package _crateOfBeers;
+
+    private readonly Package _wine;
+    private readonly Package _fourPackOfWine; // bundle of a base package
+    private readonly Package _sixPackOfBeer; // bundle of a composite
+    private readonly Package _crateOfSixPacks; // composite whose content is a bundle
+
     private readonly IPackerUnpacker _unpacker;
 
     public PackerUnpackerPackTest()
@@ -19,8 +25,14 @@ public class PackerUnpackerPackTest
         _crateOfBottles = new Package("crate-of-bottles", 24, false, false, _crate, _bottle);
         _crateOfBeers = new Package("crate-of-beers", 24, false, false, _crate, _bottleOfBeer);
         _unpacker = new PackerUnpacker();
+
+        // in the constructor, after the existing packages:
+        _wine = new Package("wine", 1, false, true);
+        _fourPackOfWine = new Package("four-pack-of-wine", 4, false, false, content: _wine);
+        _sixPackOfBeer = new Package("six-pack-of-beer", 6, false, true, content: _bottleOfBeer);
+        _crateOfSixPacks = new Package("crate-of-six-packs", 4, false, false, _crate, _sixPackOfBeer);
     }
-    
+
     private static Dictionary<string, int> ByName(List<(Package package, int count)> items) =>
         items.Where(x => x.count > 0).ToDictionary(x => x.package.Name, x => x.count);
 
@@ -32,7 +44,7 @@ public class PackerUnpackerPackTest
 
         Assert.Empty(packed);
     }
-    
+
     [Fact]
     public void WhenEmptyCatalog_ResultShouldBeTheUnpackedInput()
     {
@@ -40,7 +52,7 @@ public class PackerUnpackerPackTest
 
         Assert.Equal(new Dictionary<string, int> { ["bottle"] = 24, ["crate"] = 1 }, ByName(packed));
     }
-    
+
     [Fact]
     public void WhenExactlyEnoughParts_ShouldFormOneComposite()
     {
@@ -48,7 +60,7 @@ public class PackerUnpackerPackTest
 
         Assert.Equal(new Dictionary<string, int> { ["crate-of-bottles"] = 1 }, ByName(packed));
     }
-    
+
     [Fact]
     public void WhenInputIsAlreadyPacked_ShouldStayPacked()
     {
@@ -56,7 +68,7 @@ public class PackerUnpackerPackTest
 
         Assert.Equal(new Dictionary<string, int> { ["crate-of-bottles"] = 2 }, ByName(packed));
     }
-    
+
     // ---------- Limits and leftovers ----------
 
     [Fact]
@@ -66,7 +78,7 @@ public class PackerUnpackerPackTest
 
         Assert.Equal(new Dictionary<string, int> { ["bottle"] = 23, ["crate"] = 1 }, ByName(packed));
     }
-    
+
     [Fact]
     public void WhenNoContainers_ShouldNotPack()
     {
@@ -74,7 +86,7 @@ public class PackerUnpackerPackTest
 
         Assert.Equal(new Dictionary<string, int> { ["bottle"] = 48 }, ByName(packed));
     }
-    
+
     [Fact]
     public void WhenContentHasRemainder_RemainderShouldStayLoose()
     {
@@ -98,7 +110,7 @@ public class PackerUnpackerPackTest
             ["bottle"] = 24
         }, ByName(packed));
     }
-    
+
     [Fact]
     public void WhenLimitedByContent_ExtraContainersShouldStayLoose()
     {
@@ -111,7 +123,7 @@ public class PackerUnpackerPackTest
             ["crate"] = 4
         }, ByName(packed));
     }
-    
+
     [Fact]
     public void WhenNothingPackable_ShouldNotReturnZeroCountRows()
     {
@@ -120,7 +132,7 @@ public class PackerUnpackerPackTest
         Assert.DoesNotContain(packed, x => x.count <= 0);
         Assert.DoesNotContain(packed, x => x.package.Name == "crate-of-bottles");
     }
-    
+
     // ---------- Nested composites ----------
 
     [Fact]
@@ -132,7 +144,7 @@ public class PackerUnpackerPackTest
 
         Assert.Equal(new Dictionary<string, int> { ["crate-of-beers"] = 1 }, ByName(packed));
     }
-    
+
     [Fact]
     public void WhenNestedButNoOuterContainer_ShouldOnlyPackInner()
     {
@@ -142,7 +154,7 @@ public class PackerUnpackerPackTest
 
         Assert.Equal(new Dictionary<string, int> { ["bottle-of-beer"] = 24 }, ByName(packed));
     }
-    
+
     [Fact]
     public void WhenCatalogHasOuterButNotInner_ShouldNotPackAnything()
     {
@@ -155,7 +167,7 @@ public class PackerUnpackerPackTest
             ["crate-of-beers"] = 1
         }, ByName(packed));
     }
-    
+
     [Fact]
     public void WhenCompositesCompeteForSameParts_LargerSizeWins()
     {
@@ -168,5 +180,94 @@ public class PackerUnpackerPackTest
             ["bottle-of-beer"] = 24,
             ["crate"] = 1
         }, ByName(packed));
+    }
+
+    [Fact]
+    public void WhenBundle_ShouldPackWithoutContainer()
+    {
+        var packed = _unpacker.Pack([(_wine, 10)], [_fourPackOfWine]);
+
+        Assert.Equal(new Dictionary<string, int>
+        {
+            ["four-pack-of-wine"] = 2,
+            ["wine"] = 2
+        }, ByName(packed));
+    }
+
+    [Fact]
+    public void WhenBundleAndExactlyEnoughContent_ShouldLeaveNoRemainder()
+    {
+        var packed = _unpacker.Pack([(_wine, 8)], [_fourPackOfWine]);
+
+        Assert.Equal(new Dictionary<string, int> { ["four-pack-of-wine"] = 2 }, ByName(packed));
+    }
+
+    [Fact]
+    public void WhenBundleAndNotEnoughContent_ShouldNotPack()
+    {
+        var packed = _unpacker.Pack([(_wine, 3)], [_fourPackOfWine]);
+
+        Assert.Equal(new Dictionary<string, int> { ["wine"] = 3 }, ByName(packed));
+    }
+
+    [Fact]
+    public void WhenBundleAndNoContentInInput_ShouldReturnEmpty()
+    {
+        var packed = _unpacker.Pack([], [_fourPackOfWine]);
+
+        Assert.Empty(packed);
+    }
+
+    [Fact]
+    public void WhenBundleAlreadyPacked_ShouldStayPacked()
+    {
+        var packed = _unpacker.Pack([(_fourPackOfWine, 3)], [_fourPackOfWine]);
+
+        Assert.Equal(new Dictionary<string, int> { ["four-pack-of-wine"] = 3 }, ByName(packed));
+    }
+
+    [Fact]
+    public void WhenBundleOfComposite_ShouldPackInnerThenBundle()
+    {
+        var packed = _unpacker.Pack(
+            [(_beer, 12), (_bottle, 12)],
+            [_bottleOfBeer, _sixPackOfBeer]);
+
+        Assert.Equal(new Dictionary<string, int> { ["six-pack-of-beer"] = 2 }, ByName(packed));
+    }
+
+    [Fact]
+    public void WhenCompositeContainsBundle_ShouldPackAllLevels()
+    {
+        var packed = _unpacker.Pack(
+            [(_beer, 24), (_bottle, 24), (_crate, 1)],
+            [_bottleOfBeer, _sixPackOfBeer, _crateOfSixPacks]);
+
+        Assert.Equal(new Dictionary<string, int> { ["crate-of-six-packs"] = 1 }, ByName(packed));
+    }
+
+    [Fact]
+    public void WhenBundleAndCompositeAreUnrelated_BothShouldPack()
+    {
+        var packed = _unpacker.Pack(
+            [(_wine, 4), (_bottle, 24), (_crate, 1)],
+            [_fourPackOfWine, _crateOfBottles]);
+
+        Assert.Equal(new Dictionary<string, int>
+        {
+            ["four-pack-of-wine"] = 1,
+            ["crate-of-bottles"] = 1
+        }, ByName(packed));
+    }
+
+    [Fact]
+    public void WhenBundleInInput_RoundTripShouldHold()
+    {
+        List<(Package package, int count)> input = [(_fourPackOfWine, 2), (_wine, 3), (_sixPackOfBeer, 1)];
+        List<Package> catalog = [_fourPackOfWine, _bottleOfBeer, _sixPackOfBeer];
+
+        var packed = _unpacker.Pack(input, catalog);
+
+        Assert.Equal(ByName(_unpacker.Unpack(input)), ByName(_unpacker.Unpack(packed)));
     }
 }
